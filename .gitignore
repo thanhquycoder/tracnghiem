@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+backend/node_modules/
+frontend/node_modules/
+
+# Secrets & local env
+.env
+backend/.env
+frontend/.env
+
+# Build outputs (deployed by GitHub Actions)
+frontend/dist/
+
+# Office lock files & OS junk
+~$*
+.DS_Store
+Thumbs.db
+*.log

@@ -1,0 +1,71 @@
+{
+  "source_file": "TracNghiem_OOP - 2025.docx",
+  "total_questions_extracted": 360,
+  "total_answers_matched": 358,
+  "total_needs_manual_review": 2,
+  "chapter_counts": {
+    "Chương 1": 10,
+    "Chương 2": 80,
+    "Chương 3": 80,
+    "Chương 4": 30,
+    "Chương 5": 80,
+    "Chương 6": 80
+  },
+  "questions_with_code": 346,
+  "missing_or_incomplete_options": [],
+  "missing_answers": [
+    {
+      "id": 101,
+      "chapter": 3,
+      "chapter_question_number": 11,
+      "content_preview": "Cho chương trình viết bằng ngôn ngữ C++ như sau, lựa chọn nào được viết ở dòng //access variable here, khi biên dịch chư"
+    },
+    {
+      "id": 102,
+      "chapter": 3,
+      "chapter_question_number": 12,
+      "content_preview": "Cho chương trình viết bằng ngôn ngữ Java như sau, lựa chọn nào được viết ở dòng //your code here, khi biên dịch chương t"
+    }
+  ],
+  "answer_table_anomalies": [
+    {
+      "chapter": 3,
+      "chapter_question_number": 11,
+      "raw_cell": "11.",
+      "reason": "Blank answer in DOCX answer key table"
+    },
+    {
+      "chapter": 3,
+      "chapter_question_number": 12,
+      "raw_cell": "12.",
+      "reason": "Blank answer in DOCX answer key table"
+    }
+  ],
+  "orphan_answers": [],
+  "exact_duplicate_groups": [
+    [
+      {
+        "id": 29,
+        "chapter": 2,
+        "chapter_question_number": 19
+      },
+      {
+        "id": 30,
+        "chapter": 2,
+        "chapter_question_number": 20
+      }
+    ],
+    [
+      {
+        "id": 65,
+        "chapter": 2,
+        "chapter_question_number": 55
+      },
+      {
+        "id": 67,
+        "chapter": 2,
+        "chapter_question_number": 57
+      }
+    ]
+  ]
+}

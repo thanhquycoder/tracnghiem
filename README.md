@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # WEBSITE TRẮC NGHIỆM OOP 2025 — THÀNH QUÝ TECH
 
 Hệ thống thi trắc nghiệm trực tuyến Lập trình Hướng đối tượng (OOP 2025) được xây dựng hoàn chỉnh từ tài liệu gốc `TracNghiem_OOP - 2025.docx` và áp dụng quy chuẩn thiết kế **Kage Design System** từ `skill.txt`.
@@ -202,3 +203,6 @@ Cấp chứng chỉ SSL miễn phí bằng Certbot:
 ```bash
 sudo certbot --nginx -d yourdomain.com
 ```
+=======
+# tracnghiem
+>>>>>>> 24792b87691bc800d6cb65fcd68dc1d8fc2461f3

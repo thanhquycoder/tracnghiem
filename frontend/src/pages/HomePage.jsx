@@ -24,6 +24,12 @@ export default function HomePage() {
   const [shuffleOptions, setShuffleOptions] = useState(true);
   const [fullDuration, setFullDuration] = useState(180);
 
+  // Multi-chapter selection for custom exams
+  const [selectedChapters, setSelectedChapters] = useState([1, 2, 3, 4, 5, 6]);
+
+  // Start-exam choice modal state: { title, chapters, totalCount, orderChoice, modalExamType, modalShuffleOpts }
+  const [startModal, setStartModal] = useState(null);
+
   useEffect(() => {
     let active = true;
     getOverviewStats()
@@ -41,7 +47,12 @@ export default function HomePage() {
     };
   }, []);
 
-  const handleStartExam = async (overrideMode, chaptersOverride = null, label = null) => {
+  const handleStartExam = async (
+    overrideMode,
+    chaptersOverride = null,
+    label = null,
+    shuffleQuestionsOverride = false
+  ) => {
     const selectedMode = overrideMode || mode;
     setError('');
     setCreating(true);
@@ -49,11 +60,16 @@ export default function HomePage() {
       const payload = {
         mode: selectedMode,
         examType,
-        shuffleOptions: selectedMode === 'random50' ? shuffleOptions : false,
+        shuffleQuestions: Boolean(shuffleQuestionsOverride),
+        shuffleOptions:
+          selectedMode === 'random50' || shuffleQuestionsOverride ? shuffleOptions : false,
         label,
       };
       if (selectedMode === 'random50') {
         payload.durationMinutes = 60;
+        if (Array.isArray(chaptersOverride) && chaptersOverride.length > 0) {
+          payload.chapters = chaptersOverride;
+        }
       } else if (selectedMode === 'full') {
         payload.durationMinutes = Number(fullDuration) || 180;
       } else if (selectedMode === 'chapter' && chaptersOverride) {
@@ -68,9 +84,65 @@ export default function HomePage() {
     }
   };
 
+  const openStartModal = ({ title, chapters, totalCount, defaultOrder = 'ordered' }) => {
+    setStartModal({
+      title,
+      chapters,
+      totalCount,
+      orderChoice: defaultOrder === 'random50' && totalCount < 50 ? 'random' : defaultOrder,
+      modalExamType: examType,
+      modalShuffleOpts: shuffleOptions,
+    });
+  };
+
+  const handleConfirmModalStart = async () => {
+    if (!startModal || creating) return;
+    const { title, chapters, orderChoice, modalExamType, modalShuffleOpts } = startModal;
+    setError('');
+    setCreating(true);
+    try {
+      const isRandom50 = orderChoice === 'random50';
+      const isRandomAll = orderChoice === 'random';
+      const payload = {
+        mode: isRandom50 ? 'random50' : 'chapter',
+        examType: modalExamType,
+        chapters,
+        shuffleQuestions: isRandom50 || isRandomAll,
+        shuffleOptions: isRandom50 || isRandomAll ? Boolean(modalShuffleOpts) : false,
+        label: isRandom50
+          ? `${title} (Random 50 câu)`
+          : isRandomAll
+          ? `${title} (Random)`
+          : `${title} (Từ câu 1)`,
+      };
+      if (isRandom50) {
+        payload.durationMinutes = 60;
+      }
+      const data = await createExam(payload);
+      setStartModal(null);
+      navigate(`/exam/${data.examId}`);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const toggleSelectedChapter = (chNum) => {
+    setSelectedChapters((prev) =>
+      prev.includes(chNum)
+        ? prev.filter((c) => c !== chNum)
+        : [...prev, chNum].sort((a, b) => a - b)
+    );
+  };
+
   const bank = overview?.bank;
   const userStats = overview?.userStats;
   const activeExam = overview?.activeExam;
+
+  const selectedChaptersQuestionCount = (bank?.chapters || [])
+    .filter((c) => selectedChapters.includes(c.chapter))
+    .reduce((sum, c) => sum + c.questionCount, 0);
 
   return (
     <div className="container">
@@ -374,34 +446,111 @@ export default function HomePage() {
 
       {/* SECTION 02: PARTS / CHAPTERS 1 -> 6 */}
       <section className="sec" style={{ paddingTop: 0 }}>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: 12,
-            marginBottom: 24,
-          }}
-        >
-          <div className="sec-head" style={{ marginBottom: 0, flex: '1 1 260px' }}>
-            <span className="k">
-              <b>02</b> LÀM BÀI THEO TỪNG PHẦN (CHƯƠNG 1 → 6)
-            </span>
-            <span className="rule" />
+        <div className="sec-head">
+          <span className="k">
+            <b>02</b> LÀM BÀI THEO TỪNG PHẦN (CHƯƠNG 1 → 6)
+          </span>
+          <span className="rule" />
+        </div>
+
+        {/* MULTI-CHAPTER PICKER */}
+        <div className="panel" style={{ marginBottom: 22 }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 10,
+              marginBottom: 14,
+            }}
+          >
+            <div className="eyebrow">
+              <span className="dot" />
+              <span>CHỌN NHIỀU CHƯƠNG ĐỂ LÀM BÀI HOẶC RANDOM 50 CÂU</span>
+            </div>
+
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn-ghost"
+                style={{ fontSize: 12, padding: '6px 11px' }}
+                onClick={() => setSelectedChapters([1, 2, 3, 4, 5, 6])}
+              >
+                <i className="fa-solid fa-check-double" aria-hidden="true" />
+                <span>Chọn tất cả</span>
+              </button>
+              <button
+                type="button"
+                className="btn-ghost"
+                style={{ fontSize: 12, padding: '6px 11px' }}
+                onClick={() => setSelectedChapters([2, 3, 4, 5, 6])}
+              >
+                <i className="fa-solid fa-layer-group" aria-hidden="true" />
+                <span>Chỉ Ch. 2–6</span>
+              </button>
+            </div>
           </div>
 
-          <button
-            type="button"
-            className="cta cta--sm cta--vermilion"
-            disabled={creating}
-            onClick={() =>
-              handleStartExam('chapter', [2, 3, 4, 5, 6], 'Gộp Chương 2–6 (350 câu)')
-            }
+          <div className="chapter-chip-row">
+            {(bank?.chapters || []).map((ch) => {
+              const checked = selectedChapters.includes(ch.chapter);
+              return (
+                <button
+                  key={ch.chapter}
+                  type="button"
+                  className={`chapter-chip ${checked ? 'active' : ''}`}
+                  onClick={() => toggleSelectedChapter(ch.chapter)}
+                >
+                  <i
+                    className={`fa-solid ${checked ? 'fa-square-check' : 'fa-square'}`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    Ch. {ch.chapter} ({ch.questionCount})
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 12,
+              marginTop: 16,
+              paddingTop: 14,
+              borderTop: '1px solid var(--line-soft)',
+            }}
           >
-            <i className="fa-solid fa-bolt" aria-hidden="true" />
-            <span>Làm gộp Chương 2–6 (350 câu)</span>
-          </button>
+            <span style={{ fontSize: 13.5, color: 'var(--bone-dim)' }}>
+              <i className="fa-solid fa-filter" style={{ marginRight: 7, color: 'var(--primary)' }} aria-hidden="true" />
+              Đã chọn <strong>{selectedChapters.length}</strong> chương · Tổng{' '}
+              <strong className="mono" style={{ color: 'var(--primary)' }}>
+                {selectedChaptersQuestionCount} câu
+              </strong>
+            </span>
+
+            <button
+              type="button"
+              className="cta cta--sm cta--vermilion"
+              disabled={creating || selectedChapters.length === 0}
+              onClick={() =>
+                openStartModal({
+                  title: `Các chương đã chọn (Ch. ${selectedChapters.join(', ')})`,
+                  chapters: selectedChapters,
+                  totalCount: selectedChaptersQuestionCount,
+                  defaultOrder: selectedChaptersQuestionCount >= 50 ? 'random50' : 'ordered',
+                })
+              }
+            >
+              <i className="fa-solid fa-play" aria-hidden="true" />
+              <span>Làm bài ({selectedChaptersQuestionCount} câu)</span>
+            </button>
+          </div>
         </div>
 
         <div className="chapter-cards-grid">
@@ -420,14 +569,19 @@ export default function HomePage() {
                 Phần {ch.chapter} — {ch.title}
               </h3>
               <p className="body-muted">
-                Luyện trọn bộ {ch.questionCount} câu hỏi thuộc {ch.title} theo đúng thứ tự gốc.
+                Trọn bộ {ch.questionCount} câu hỏi của {ch.title} — chọn làm từ câu 1 hoặc Random khi bắt đầu.
               </p>
               <button
                 type="button"
                 className="btn-chapter-go"
                 disabled={creating}
                 onClick={() =>
-                  handleStartExam('chapter', [ch.chapter], `Phần ${ch.chapter} — ${ch.title}`)
+                  openStartModal({
+                    title: `Phần ${ch.chapter} — ${ch.title}`,
+                    chapters: [ch.chapter],
+                    totalCount: ch.questionCount,
+                    defaultOrder: 'ordered',
+                  })
                 }
               >
                 <span>Bắt đầu Phần {ch.chapter}</span>
@@ -437,6 +591,171 @@ export default function HomePage() {
           ))}
         </div>
       </section>
+
+      {/* START EXAM OPTIONS MODAL */}
+      {startModal && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 95,
+            background: 'rgba(15, 23, 42, 0.44)',
+            backdropFilter: 'blur(8px)',
+            display: 'grid',
+            placeItems: 'center',
+            padding: 16,
+          }}
+          onClick={() => !creating && setStartModal(null)}
+        >
+          <div
+            className="panel"
+            style={{ maxWidth: 500, width: '100%' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                marginBottom: 10,
+              }}
+            >
+              <div className="eyebrow">
+                <span className="dot" />
+                <span>CHỌN CÁCH LÀM BÀI</span>
+              </div>
+              <button
+                type="button"
+                className="btn-ghost"
+                style={{ padding: '5px 9px' }}
+                onClick={() => setStartModal(null)}
+                aria-label="Đóng"
+              >
+                <i className="fa-solid fa-xmark" aria-hidden="true" />
+              </button>
+            </div>
+
+            <h3 style={{ fontSize: 19, marginBottom: 16 }}>{startModal.title}</h3>
+
+            <div className="field" style={{ marginBottom: 16 }}>
+              <label>1. Thứ tự &amp; số lượng câu hỏi</label>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <button
+                  type="button"
+                  className={`choice-tile ${startModal.orderChoice === 'ordered' ? 'active' : ''}`}
+                  onClick={() => setStartModal((m) => ({ ...m, orderChoice: 'ordered' }))}
+                >
+                  <span className="choice-icon">
+                    <i className="fa-solid fa-arrow-down-1-9" aria-hidden="true" />
+                  </span>
+                  <div className="choice-body">
+                    <strong>Từ câu 1 → câu {startModal.totalCount} (Theo thứ tự)</strong>
+                    <span>Làm đầy đủ {startModal.totalCount} câu đúng thứ tự gốc</span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  className={`choice-tile ${startModal.orderChoice === 'random' ? 'active' : ''}`}
+                  onClick={() => setStartModal((m) => ({ ...m, orderChoice: 'random' }))}
+                >
+                  <span className="choice-icon choice-icon--cyan">
+                    <i className="fa-solid fa-shuffle" aria-hidden="true" />
+                  </span>
+                  <div className="choice-body">
+                    <strong>Random toàn bộ ({startModal.totalCount} câu)</strong>
+                    <span>Xáo trộn ngẫu nhiên tất cả câu trong phạm vi đã chọn</span>
+                  </div>
+                </button>
+
+                {startModal.totalCount >= 50 && (
+                  <button
+                    type="button"
+                    className={`choice-tile ${startModal.orderChoice === 'random50' ? 'active' : ''}`}
+                    onClick={() => setStartModal((m) => ({ ...m, orderChoice: 'random50' }))}
+                  >
+                    <span className="choice-icon choice-icon--ok">
+                      <i className="fa-solid fa-bolt" aria-hidden="true" />
+                    </span>
+                    <div className="choice-body">
+                      <strong>Random 50 câu (60 phút)</strong>
+                      <span>Lấy ngẫu nhiên đúng 50 câu không trùng lặp</span>
+                    </div>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="field" style={{ marginBottom: 14 }}>
+              <label>2. Hình thức kiểm tra</label>
+              <div className="choice-grid">
+                <button
+                  type="button"
+                  className={`choice-tile ${startModal.modalExamType === 'practice' ? 'active' : ''}`}
+                  onClick={() => setStartModal((m) => ({ ...m, modalExamType: 'practice' }))}
+                >
+                  <span className="choice-icon choice-icon--ok">
+                    <i className="fa-solid fa-book-open" aria-hidden="true" />
+                  </span>
+                  <div className="choice-body">
+                    <strong>Luyện tập</strong>
+                    <span>Hiện đúng/sai ngay</span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  className={`choice-tile ${startModal.modalExamType === 'real' ? 'active' : ''}`}
+                  onClick={() => setStartModal((m) => ({ ...m, modalExamType: 'real' }))}
+                >
+                  <span className="choice-icon choice-icon--cyan">
+                    <i className="fa-solid fa-shield-halved" aria-hidden="true" />
+                  </span>
+                  <div className="choice-body">
+                    <strong>Thi thật</strong>
+                    <span>Chấm khi nộp bài</span>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            {startModal.orderChoice !== 'ordered' && (
+              <label className="check-row" style={{ marginBottom: 18 }}>
+                <input
+                  type="checkbox"
+                  checked={startModal.modalShuffleOpts}
+                  onChange={(e) =>
+                    setStartModal((m) => ({ ...m, modalShuffleOpts: e.target.checked }))
+                  }
+                />
+                <span>Xáo trộn thứ tự đáp án A, B, C, D</span>
+              </label>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button
+                type="button"
+                className="btn-ghost"
+                disabled={creating}
+                onClick={() => setStartModal(null)}
+              >
+                <i className="fa-solid fa-xmark" aria-hidden="true" />
+                <span>Hủy</span>
+              </button>
+              <button
+                type="button"
+                className="cta cta--sm cta--vermilion"
+                disabled={creating}
+                onClick={handleConfirmModalStart}
+              >
+                <i className="fa-solid fa-rocket" aria-hidden="true" />
+                <span>{creating ? 'Đang tạo đề...' : 'Bắt đầu làm bài'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

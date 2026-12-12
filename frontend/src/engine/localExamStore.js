@@ -233,6 +233,7 @@ export async function getOverviewStats() {
 export async function createExam({
   mode,
   examType,
+  shuffleQuestions = false,
   shuffleOptions = true,
   durationMinutes,
   chapters,
@@ -245,6 +246,9 @@ export async function createExam({
   let chosen = [];
   if (mode === 'full') {
     chosen = [...allQuestions].sort((a, b) => a.order_index - b.order_index);
+    if (shuffleQuestions) {
+      chosen = shuffleArray(chosen);
+    }
   } else if (mode === 'chapter') {
     const set = new Set(chapters || []);
     chosen = allQuestions
@@ -252,6 +256,9 @@ export async function createExam({
       .sort((a, b) => a.order_index - b.order_index);
     if (!chosen.length) {
       throw new Error('Không tìm thấy câu hỏi cho phần/chương đã chọn.');
+    }
+    if (shuffleQuestions) {
+      chosen = shuffleArray(chosen);
     }
   } else if (mode === 'wrong') {
     const targetIds =
@@ -264,15 +271,28 @@ export async function createExam({
     if (!chosen.length) {
       throw new Error('Hiện chưa có câu sai nào để làm lại.');
     }
+    if (shuffleQuestions) {
+      chosen = shuffleArray(chosen);
+    }
   } else {
-    const eligible = allQuestions.filter((q) => !q.needs_manual_review);
+    // random50 (all chapters OR selected chapters)
+    let eligible = allQuestions.filter((q) => !q.needs_manual_review);
+    if (Array.isArray(chapters) && chapters.length > 0) {
+      const set = new Set(chapters.map(Number));
+      eligible = eligible.filter((q) => set.has(q.chapter));
+    }
     if (eligible.length < 50) {
-      throw new Error(`Ngân hàng câu hỏi chỉ có ${eligible.length} câu, chưa đủ 50 câu.`);
+      throw new Error(
+        `Các chương đã chọn chỉ có ${eligible.length} câu, cần tối thiểu 50 câu để tạo đề ngẫu nhiên 50 câu.`
+      );
     }
     chosen = shuffleArray(eligible).slice(0, 50);
   }
 
-  const shouldShuffleOpts = mode === 'random50' ? Boolean(shuffleOptions) : false;
+  const shouldShuffleOpts =
+    mode === 'random50' || (mode === 'chapter' && shuffleQuestions)
+      ? Boolean(shuffleOptions)
+      : false;
   const defaultMinutes =
     mode === 'random50'
       ? 60

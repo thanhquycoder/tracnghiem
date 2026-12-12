@@ -1,15 +1,25 @@
 /**
  * 100% Client-Side Exam Engine for GitHub Pages (No Database / No Backend required)
  * - Loads all 360 verified questions from ./questions.json
- * - Supports Full (360), Random 50 (unique, optional A/B/C/D shuffle), and Chapter/Part modes
- * - Supports both Practice (instant feedback) and Real Exam (graded on submit)
- * - Persists active exams, timer, answers, and history safely in localStorage
+ * - Supports Full (360), Random 50 (unique, optional A/B/C/D shuffle), Chapter/Part, and Wrong Questions Review modes
+ * - Sticky-Wrong Rule: once a user answers a question wrong, it is added to the Wrong Questions Bank
+ *   and remains marked wrong in the exam even if the user later clicks the correct option.
+ * - Persists active exams, timer, answers, wrong questions bank, and history in localStorage
  */
 
 const EXAMS_KEY = 'oop2025_static_exams_v1';
+const WRONG_KEY = 'oop2025_wrong_questions_v1';
 const DISPLAY_LABELS = ['A', 'B', 'C', 'D'];
 
 let cachedBank = null;
+
+function notifyWrongChange() {
+  try {
+    window.dispatchEvent(new CustomEvent('oop-wrong-updated'));
+  } catch {
+    // ignore in non-browser env
+  }
+}
 
 export async function loadQuestionBank() {
   if (cachedBank) return cachedBank;
@@ -35,13 +45,84 @@ function writeAllExams(map) {
   try {
     localStorage.setItem(EXAMS_KEY, JSON.stringify(map));
   } catch {
-    // Handle storage quota gracefully by keeping latest 25 exams
     const entries = Object.entries(map)
       .sort((a, b) => new Date(b[1].startedAt) - new Date(a[1].startedAt))
       .slice(0, 25);
     localStorage.setItem(EXAMS_KEY, JSON.stringify(Object.fromEntries(entries)));
   }
 }
+
+/* ============================================================================
+   WRONG QUESTIONS BANK (Sticky-Wrong Persistence)
+   ============================================================================ */
+
+function readWrongMap() {
+  try {
+    const raw = localStorage.getItem(WRONG_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeWrongMap(map) {
+  localStorage.setItem(WRONG_KEY, JSON.stringify(map));
+  notifyWrongChange();
+}
+
+export function recordWrongQuestion(questionId, selectedOriginalLabel = null) {
+  const map = readWrongMap();
+  const key = String(questionId);
+  const prev = map[key] || {
+    questionId: Number(questionId),
+    wrongCount: 0,
+    firstWrongAt: new Date().toISOString(),
+  };
+  map[key] = {
+    ...prev,
+    wrongCount: (prev.wrongCount || 0) + 1,
+    lastWrongAt: new Date().toISOString(),
+    lastSelectedOriginalLabel: selectedOriginalLabel || prev.lastSelectedOriginalLabel || null,
+  };
+  writeWrongMap(map);
+}
+
+export function getWrongQuestionsCount() {
+  return Object.keys(readWrongMap()).length;
+}
+
+export async function getWrongQuestionsList() {
+  const bank = await loadQuestionBank();
+  const questionMap = new Map((bank.questions || []).map((q) => [q.id, q]));
+  const wrongMap = readWrongMap();
+
+  return Object.values(wrongMap)
+    .map((entry) => {
+      const q = questionMap.get(entry.questionId);
+      if (!q) return null;
+      return {
+        ...entry,
+        question: q,
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => new Date(b.lastWrongAt) - new Date(a.lastWrongAt));
+}
+
+export function removeWrongQuestion(questionId) {
+  const map = readWrongMap();
+  delete map[String(questionId)];
+  writeWrongMap(map);
+}
+
+export function clearAllWrongQuestions() {
+  localStorage.removeItem(WRONG_KEY);
+  notifyWrongChange();
+}
+
+/* ============================================================================
+   EXAM HELPERS
+   ============================================================================ */
 
 function shuffleArray(arr) {
   const copy = [...arr];
@@ -143,6 +224,7 @@ export async function getOverviewStats() {
       averageScore,
       bestScore,
       averageAccuracy,
+      wrongCount: getWrongQuestionsCount(),
     },
     activeExam,
   };
@@ -154,6 +236,7 @@ export async function createExam({
   shuffleOptions = true,
   durationMinutes,
   chapters,
+  questionIds,
   label,
 }) {
   const bank = await loadQuestionBank();
@@ -170,6 +253,17 @@ export async function createExam({
     if (!chosen.length) {
       throw new Error('Không tìm thấy câu hỏi cho phần/chương đã chọn.');
     }
+  } else if (mode === 'wrong') {
+    const targetIds =
+      Array.isArray(questionIds) && questionIds.length > 0
+        ? new Set(questionIds.map(Number))
+        : new Set(Object.values(readWrongMap()).map((w) => Number(w.questionId)));
+    chosen = allQuestions
+      .filter((q) => targetIds.has(q.id))
+      .sort((a, b) => a.order_index - b.order_index);
+    if (!chosen.length) {
+      throw new Error('Hiện chưa có câu sai nào để làm lại.');
+    }
   } else {
     const eligible = allQuestions.filter((q) => !q.needs_manual_review);
     if (eligible.length < 50) {
@@ -182,7 +276,7 @@ export async function createExam({
   const defaultMinutes =
     mode === 'random50'
       ? 60
-      : mode === 'chapter'
+      : mode === 'chapter' || mode === 'wrong'
       ? Math.max(15, Math.min(240, Math.ceil(chosen.length * 1.2)))
       : 180;
   const durationSeconds = (Number(durationMinutes) || defaultMinutes) * 60;
@@ -200,7 +294,7 @@ export async function createExam({
     id: examId,
     mode,
     examType,
-    label: label || null,
+    label: label || (mode === 'wrong' ? `Ôn tập câu sai (${items.length} câu)` : null),
     shuffleOptions: shouldShuffleOpts,
     totalQuestions: items.length,
     durationSeconds,
@@ -209,7 +303,7 @@ export async function createExam({
     submittedAt: null,
     status: 'in_progress',
     items,
-    answers: {}, // { [questionId]: { selectedLabel, isCorrect } }
+    answers: {}, // { [questionId]: { selectedLabel, isCorrect, everWrong, firstWrongLabel } }
     result: null,
   };
 
@@ -261,8 +355,15 @@ function hydrateQuestions(examRecord, questionMap, revealAll = false) {
 
     if (canReveal) {
       resultItem.correctLabel = correctDisplayLabel;
-      resultItem.isCorrect =
-        saved && saved.isCorrect !== undefined ? saved.isCorrect : null;
+      resultItem.everWrong = Boolean(saved?.everWrong);
+      resultItem.firstWrongLabel = saved?.firstWrongLabel || null;
+      // Sticky-wrong: if the user ever answered this question wrong in this exam,
+      // it remains marked wrong (isCorrect = false) even if they later click the right option!
+      resultItem.isCorrect = saved?.everWrong
+        ? false
+        : saved && saved.isCorrect !== undefined
+        ? saved.isCorrect
+        : null;
       resultItem.explanation = q?.explanation || null;
     }
 
@@ -349,14 +450,34 @@ export async function saveExamAnswer(examId, questionId, selectedLabel) {
   const correctDisplayLabel =
     correctDisplayIdx >= 0 ? DISPLAY_LABELS[correctDisplayIdx] : null;
 
-  const isCorrect =
+  const currentSelectionCorrect =
     q.needs_manual_review || !q.correct_answer
       ? null
       : origSelected === q.correct_answer;
 
+  const prev = exam.answers[questionId] || {};
+
+  // Sticky-Wrong logic in practice mode:
+  // Once answered wrong, it is permanently recorded in the Wrong Questions Bank
+  // and stays marked wrong (everWrong = true, isCorrect = false) even if re-clicked right!
+  let everWrong = Boolean(prev.everWrong);
+  let firstWrongLabel = prev.firstWrongLabel || null;
+
+  if (exam.examType === 'practice' && currentSelectionCorrect === false) {
+    everWrong = true;
+    if (!firstWrongLabel) {
+      firstWrongLabel = selectedLabel;
+    }
+    recordWrongQuestion(questionId, origSelected);
+  }
+
+  const effectiveIsCorrect = everWrong ? false : currentSelectionCorrect;
+
   exam.answers[questionId] = {
     selectedLabel,
-    isCorrect,
+    isCorrect: effectiveIsCorrect,
+    everWrong,
+    firstWrongLabel,
   };
   all[examId] = exam;
   writeAllExams(all);
@@ -370,7 +491,9 @@ export async function saveExamAnswer(examId, questionId, selectedLabel) {
     questionId,
     selectedLabel,
     correctLabel: correctDisplayLabel,
-    isCorrect,
+    isCorrect: effectiveIsCorrect,
+    everWrong,
+    firstWrongLabel,
     needsManualReview: Boolean(q.needs_manual_review),
     explanation: q.explanation || null,
     remainingSeconds,
@@ -406,10 +529,17 @@ export async function submitExam(examId, expired = false) {
     } else {
       gradedQuestions++;
       const origSelected = item.optionOrder[DISPLAY_LABELS.indexOf(ans.selectedLabel)];
-      const isRight = origSelected === q.correct_answer;
+      // Sticky-wrong: if everWrong is true, it STILL counts as wrong even if changed to correct!
+      const isRight = ans.everWrong ? false : origSelected === q.correct_answer;
       ans.isCorrect = isRight;
-      if (isRight) correctCount++;
-      else wrongCount++;
+      if (isRight) {
+        correctCount++;
+      } else {
+        wrongCount++;
+        if (exam.examType === 'real') {
+          recordWrongQuestion(item.questionId, origSelected);
+        }
+      }
     }
   }
 

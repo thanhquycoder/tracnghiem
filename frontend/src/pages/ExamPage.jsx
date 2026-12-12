@@ -27,6 +27,22 @@ export default function ExamPage() {
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
 
   const autoSubmittedRef = useRef(false);
+  const autoAdvanceTimerRef = useRef(null);
+
+  const clearAutoAdvance = useCallback(() => {
+    if (autoAdvanceTimerRef.current) {
+      clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => clearAutoAdvance();
+  }, [clearAutoAdvance]);
+
+  useEffect(() => {
+    clearAutoAdvance();
+  }, [currentIdx, clearAutoAdvance]);
 
   const loadExam = useCallback(async () => {
     try {
@@ -120,6 +136,8 @@ export default function ExamPage() {
                   ? {
                       correctLabel: res.correctLabel,
                       isCorrect: res.isCorrect,
+                      everWrong: res.everWrong,
+                      firstWrongLabel: res.firstWrongLabel,
                       explanation: res.explanation,
                     }
                   : {}),
@@ -127,6 +145,23 @@ export default function ExamPage() {
             : q
         )
       );
+
+      // Auto-advance to the next question after 1.2s when answered correctly in practice mode
+      clearAutoAdvance();
+      if (
+        exam?.examType === 'practice' &&
+        res.isCorrect === true &&
+        !res.everWrong &&
+        currentIdx < questions.length - 1
+      ) {
+        const expectedIdx = currentIdx;
+        autoAdvanceTimerRef.current = setTimeout(() => {
+          autoAdvanceTimerRef.current = null;
+          setCurrentIdx((prev) =>
+            prev === expectedIdx && prev < questions.length - 1 ? prev + 1 : prev
+          );
+        }, 1200);
+      }
     } catch (err) {
       if (err.code === 'EXAM_EXPIRED' || err.code === 'EXAM_ENDED') {
         navigate(`/result/${examId}`, { replace: true });
@@ -343,6 +378,13 @@ export default function ExamPage() {
                 / {String(exam.totalQuestions).padStart(2, '0')}
               </span>
             </div>
+
+            {isPractice && currentQuestion.everWrong && (
+              <span className="pill-tag pill-tag--danger">
+                <i className="fa-solid fa-circle-xmark" style={{ marginRight: 6 }} aria-hidden="true" />
+                Đã lưu vào Câu sai
+              </span>
+            )}
           </div>
 
           <QuestionText content={currentQuestion.content} hasCode={currentQuestion.hasCode} />
@@ -350,6 +392,7 @@ export default function ExamPage() {
           <div className="options-list">
             {currentQuestion.options.map((opt) => {
               const isSelected = currentQuestion.selectedLabel === opt.label;
+              const isFirstWrong = currentQuestion.firstWrongLabel === opt.label;
               const showPracticeState =
                 isPractice &&
                 Boolean(currentQuestion.selectedLabel) &&
@@ -367,7 +410,10 @@ export default function ExamPage() {
                       Đúng
                     </span>
                   );
-                } else if (isSelected && opt.label !== currentQuestion.correctLabel) {
+                } else if (
+                  (isSelected || isFirstWrong) &&
+                  opt.label !== currentQuestion.correctLabel
+                ) {
                   cls += ' wrong';
                   statusBadge = (
                     <span className="option-status option-status--wrong">

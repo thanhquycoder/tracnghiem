@@ -7,6 +7,7 @@ import HomePage from './pages/HomePage';
 import ExamPage from './pages/ExamPage';
 import ResultPage from './pages/ResultPage';
 import HistoryPage from './pages/HistoryPage';
+import WrongQuestionsPage from './pages/WrongQuestionsPage';
 
 export default function App() {
   return (
@@ -21,6 +22,7 @@ export default function App() {
             <Route path="/exam/:examId" element={<ExamPage />} />
             <Route path="/result/:examId" element={<ResultPage />} />
             <Route path="/history" element={<HistoryPage />} />
+            <Route path="/wrong" element={<WrongQuestionsPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>

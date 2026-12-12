@@ -3,8 +3,8 @@
     "title": "TRẮC NGHIỆM LẬP TRÌNH HƯỚNG ĐỐI TƯỢNG OOP 2025",
     "source": "TracNghiem_OOP - 2025.docx",
     "total_questions": 360,
-    "verified_answers": 358,
-    "needs_manual_review": 2,
+    "verified_answers": 360,
+    "needs_manual_review": 0,
     "chapters": {
       "Chương 1": 10,
       "Chương 2": 80,
@@ -3041,8 +3041,8 @@
           "content": "Cả 3 đáp án đều sai"
         }
       ],
-      "correct_answer": null,
-      "needs_manual_review": true,
+      "correct_answer": "C",
+      "needs_manual_review": false,
       "explanation": null
     },
     {
@@ -3071,8 +3071,8 @@
           "content": "Cả 3 đáp án đều sai"
         }
       ],
-      "correct_answer": null,
-      "needs_manual_review": true,
+      "correct_answer": "D",
+      "needs_manual_review": false,
       "explanation": null
     },
     {

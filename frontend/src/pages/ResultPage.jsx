@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { getExamResult } from '../engine/localExamStore';
+import { useParams, Link, useNavigate } from 'react-router-dom';
+import { getExamResult, createExam } from '../engine/localExamStore';
 import QuestionText from '../components/QuestionText';
 
 function formatDuration(sec) {
@@ -12,8 +12,10 @@ function formatDuration(sec) {
 
 export default function ResultPage() {
   const { examId } = useParams();
+  const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [creating, setCreating] = useState(false);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('ALL');
 
@@ -23,6 +25,30 @@ export default function ResultPage() {
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   }, [examId]);
+
+  const wrongQuestionIds = useMemo(() => {
+    if (!data?.review) return [];
+    return data.review
+      .filter((item) => item.isCorrect === false)
+      .map((item) => item.questionId);
+  }, [data]);
+
+  const handleRedoWrong = async () => {
+    if (!wrongQuestionIds.length || creating) return;
+    setCreating(true);
+    try {
+      const { examId: newExamId } = await createExam({
+        mode: 'wrong',
+        examType: 'practice',
+        questionIds: wrongQuestionIds,
+        label: `Làm lại ${wrongQuestionIds.length} câu sai`,
+      });
+      navigate(`/exam/${newExamId}`);
+    } catch (err) {
+      setError(err.message);
+      setCreating(false);
+    }
+  };
 
   const filteredReview = useMemo(() => {
     if (!data?.review) return [];
@@ -101,6 +127,17 @@ export default function ResultPage() {
           </div>
 
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            {wrongQuestionIds.length > 0 && (
+              <button
+                type="button"
+                className="cta cta--sm cta--danger"
+                disabled={creating}
+                onClick={handleRedoWrong}
+              >
+                <i className="fa-solid fa-rotate-left" aria-hidden="true" />
+                <span>Làm lại {wrongQuestionIds.length} câu sai</span>
+              </button>
+            )}
             <Link to="/" className="cta cta--sm cta--vermilion">
               <i className="fa-solid fa-rotate-right" aria-hidden="true" />
               <span>Làm bài thi mới</span>
@@ -133,7 +170,14 @@ export default function ResultPage() {
               <span>Số câu đúng</span>
             </div>
           </div>
-          <div className="stat-card">
+          <button
+            type="button"
+            className={`stat-card ${wrongQuestionIds.length > 0 ? 'stat-card--clickable' : ''}`}
+            disabled={!wrongQuestionIds.length || creating}
+            onClick={handleRedoWrong}
+            title={wrongQuestionIds.length > 0 ? 'Nhấn để làm lại các câu sai ngay' : ''}
+            style={{ textAlign: 'left', width: '100%' }}
+          >
             <span className="icon-circle icon-circle--danger">
               <i className="fa-solid fa-circle-xmark" aria-hidden="true" />
             </span>
@@ -141,9 +185,17 @@ export default function ResultPage() {
               <b style={{ color: 'var(--danger)', WebkitTextFillColor: 'var(--danger)' }}>
                 {result.wrongCount}
               </b>
-              <span>Số câu sai</span>
+              <span>
+                {wrongQuestionIds.length > 0 ? (
+                  <>
+                    Số câu sai · <strong style={{ color: 'var(--danger)' }}>Làm lại →</strong>
+                  </>
+                ) : (
+                  'Số câu sai'
+                )}
+              </span>
             </div>
-          </div>
+          </button>
           <div className="stat-card">
             <span className="icon-circle icon-circle--warn">
               <i className="fa-solid fa-circle-minus" aria-hidden="true" />
@@ -219,7 +271,7 @@ export default function ResultPage() {
                   </span>
                 ) : (
                   <span style={{ color: 'var(--danger)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                    <i className="fa-solid fa-circle-xmark" aria-hidden="true" /> Bạn chọn {item.selectedLabel} · Đáp án đúng: {item.correctLabel}
+                    <i className="fa-solid fa-circle-xmark" aria-hidden="true" /> Bạn chọn sai ({item.firstWrongLabel || item.selectedLabel}) · Đáp án đúng: {item.correctLabel}
                   </span>
                 )}
               </div>
@@ -231,6 +283,7 @@ export default function ResultPage() {
               {item.options.map((opt) => {
                 let cls = 'option-btn';
                 let statusBadge = null;
+                const wrongChoice = item.firstWrongLabel || item.selectedLabel;
                 if (opt.label === item.correctLabel) {
                   cls += ' correct';
                   statusBadge = (
@@ -239,7 +292,7 @@ export default function ResultPage() {
                       Đúng
                     </span>
                   );
-                } else if (opt.label === item.selectedLabel && item.selectedLabel !== item.correctLabel) {
+                } else if (opt.label === wrongChoice && wrongChoice !== item.correctLabel) {
                   cls += ' wrong';
                   statusBadge = (
                     <span className="option-status option-status--wrong">

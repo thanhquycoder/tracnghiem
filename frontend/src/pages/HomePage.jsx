@@ -138,9 +138,14 @@ export default function HomePage() {
               <span>{creating ? 'Đang tạo đề...' : 'Bắt đầu làm bài ngay'}</span>
             </button>
 
+            <Link to="/wrong" className="cta">
+              <i className="fa-solid fa-circle-xmark" style={{ color: 'var(--danger)' }} aria-hidden="true" />
+              <span>Ôn câu sai ({userStats?.wrongCount ?? 0})</span>
+            </Link>
+
             <Link to="/history" className="cta">
               <i className="fa-solid fa-chart-line" aria-hidden="true" />
-              <span>Xem lịch sử thi</span>
+              <span>Lịch sử thi</span>
             </Link>
           </div>
         </div>
